@@ -8,6 +8,7 @@ default = []
 download_deps = ["dep:reqwest", "dep:serde_json", "dep:tar", "dep:bzip2", "dep:sevenz-rust2", "dep:sha2"]
 download_deps_latest = ["download_deps"]
 build_gamescope = []
+build_cosmic_comp = []
 
 [dependencies]
 dialog = "0.3.0"

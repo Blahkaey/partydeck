@@ -111,6 +111,9 @@ fn main() {
     let target_dir = Path::new(&std::env::var("OUT_DIR").unwrap())
         .ancestors().nth(3).unwrap().to_path_buf();
 
+    #[cfg(feature = "build_cosmic_comp")]
+    build_cosmic_comp(&deps_dir, &target_dir);
+
     for &(src, dst) in BUNDLE {
         let from = root.join(src);
         let to = target_dir.join(dst);
@@ -133,6 +136,43 @@ fn main() {
             let _ = fs::copy(&from, &to);
         }
     }
+}
+
+#[cfg(feature = "build_cosmic_comp")]
+fn build_cosmic_comp(deps_dir: &Path, target_dir: &Path) {
+    use std::process::Command;
+
+    let cosmic_dir = deps_dir.join("cosmic-comp");
+
+    let profile = std::env::var("PROFILE").unwrap();
+    let cargo = std::env::var("CARGO").unwrap();
+
+    let mut cmd = Command::new(cargo);
+    cmd.arg("build").arg("--bin").arg("cosmic-comp");
+    if profile == "release" {
+        cmd.arg("--release");
+    }
+    cmd.current_dir(&cosmic_dir);
+
+    build_println!("Building cosmic-comp from {}.", cosmic_dir.display());
+    let status = cmd.status().expect("failed to run cargo build for cosmic-comp");
+    assert!(status.success(), "cosmic-comp cargo build failed");
+
+    let built_binary = cosmic_dir
+        .join("target")
+        .join(&profile)
+        .join("cosmic-comp");
+    let bundled_binary = target_dir
+        .join("bin")
+        .join("cosmic-comp");
+    fs::create_dir_all(bundled_binary.parent().unwrap()).unwrap();
+    fs::copy(&built_binary, &bundled_binary).unwrap_or_else(|e| {
+        panic!(
+            "failed to copy built cosmic-comp from {} to {}: {e}",
+            built_binary.display(),
+            bundled_binary.display()
+        )
+    });
 }
 
 #[cfg(feature = "build_gamescope")]

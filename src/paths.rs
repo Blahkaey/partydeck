@@ -52,3 +52,8 @@ pub static BIN_GSC_KBM: LazyLock<PathBuf> = LazyLock::new(|| {
     let bin = env::current_exe().unwrap().parent().unwrap().join("bin");
     bin.join("gamescope-kbm")
 });
+
+pub static BIN_COSMIC_COMP: LazyLock<PathBuf> = LazyLock::new(|| {
+    let bin = env::current_exe().unwrap().parent().unwrap().join("bin");
+    bin.join("cosmic-comp")
+});
