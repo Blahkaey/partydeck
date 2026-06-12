@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread::sleep;
 
 use super::config::*;
@@ -117,7 +117,6 @@ impl PartyApp {
                         //     color: egui::Color32::BLUE
                         // }
                     ],
-                    nested_compositor: LaunchCompositors::Kwin,
                     display_index: 0,
                     move_handle_sel_idx: None
                 }
@@ -510,12 +509,6 @@ impl PartyApp {
                 {
                     println!("[partydeck] Error launching instances: {}", err);
                     msg("Launch Error", &format!("{err}"));
-                }
-                if cfg.enable_kwin_script {
-                    if let Err(err) = layout_manager::kwin_dbus_unload_script() {
-                        println!("[partydeck] Error unloading KWin script: {}", err);
-                        msg("Failed unloading KWin script", &format!("{err}"));
-                    }
                 }
                 if let Err(err) = remove_guest_profiles() {
                     println!("[partydeck] Error removing guest profiles: {}", err);

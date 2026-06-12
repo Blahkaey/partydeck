@@ -1,13 +1,13 @@
 use eframe::egui;
 
 #[derive(Ord, PartialEq, Eq)]
-pub struct WindowPostion {
+pub struct WindowPosition {
     pub x: u32,
     pub y: u32,
     pub w: u32,
     pub h: u32,
 }
-impl PartialOrd for WindowPostion {
+impl PartialOrd for WindowPosition {
     fn partial_cmp(&self, other: &Self) -> std::option::Option<std::cmp::Ordering> {
         if self.y > other.y {
             return Some(std::cmp::Ordering::Greater);
@@ -41,7 +41,7 @@ impl std::fmt::Display for LayoutType {
 }
 
 pub trait LayoutWindows {
-    fn layout(&self, window_count: u32, display_width: u32, display_height: u32) -> Vec<WindowPostion>;
+    fn layout(&self, window_count: u32, display_width: u32, display_height: u32) -> Vec<WindowPosition>;
     fn display_editor(&mut self, ui: &mut egui::Ui);
     fn clone_box(&self) -> Box<dyn LayoutWindows+Send>;
     fn get_type(&self) -> LayoutType;
@@ -54,7 +54,7 @@ pub struct GameLayout {
     pub ideal_game_height: f32, // like: 16/9
 }
 impl LayoutWindows for GameLayout {
-    fn layout(&self, window_count: u32, display_width: u32, display_height: u32) -> Vec<WindowPostion> {
+    fn layout(&self, window_count: u32, display_width: u32, display_height: u32) -> Vec<WindowPosition> {
         if window_count == 0 {return vec![];}
 
         // Window counts for width and height
@@ -101,14 +101,14 @@ impl LayoutWindows for GameLayout {
 
             windows_output.push(
                 match self.reverse_direction {
-                    false => WindowPostion{
+                    false => WindowPosition{
                         x: col_idx * window_width,
                         y: row_idx * window_height,
                         w: window_width,
                         h: window_height,
                     },
                     // Just invert the Y because actualy flipping the logic is harder. 
-                    true  => WindowPostion{
+                    true  => WindowPosition{
                         x: col_idx * window_width,
                         y: display_height-((row_idx+1) * window_height), 
                         w: window_width,
@@ -158,7 +158,7 @@ pub struct FlatLayout {
     pub split_dir_width: bool, // default height.
 }
 impl LayoutWindows for FlatLayout {
-    fn layout(&self, window_count: u32, display_width: u32, display_height: u32) -> Vec<WindowPostion> {
+    fn layout(&self, window_count: u32, display_width: u32, display_height: u32) -> Vec<WindowPosition> {
         if window_count == 0 {return vec![];}
 
         
@@ -168,13 +168,13 @@ impl LayoutWindows for FlatLayout {
         for i in 0..window_count {
             windows_output.push(
                 match self.split_dir_width {
-                    true => WindowPostion{
+                    true => WindowPosition{
                         x: i * display_width / window_count,
                         y: 0,
                         w: display_width / window_count,
                         h: display_height,
                     },
-                    false => WindowPostion{
+                    false => WindowPosition{
                         x: 0,
                         y: i * display_height / window_count,
                         w: display_width,

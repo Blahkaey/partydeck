@@ -3,36 +3,11 @@ use std::process::{Child, Command};
 use eframe::egui;
 
 use crate::input::DeviceHash;
-use crate::layout_manager::LayoutWindows;
-
-#[derive(PartialEq)]
-#[derive(Clone)]
-pub enum LaunchCompositors {
-    River,
-    Kwin,
-    Native,
-}
-impl LaunchCompositors {
-    pub fn display_name(&self) -> String {
-        match self {
-            LaunchCompositors::River =>     "River (nested)",
-            LaunchCompositors::Kwin =>      "Kwin (nested)",
-            LaunchCompositors::Native =>    "Native",
-        }.to_string()
-    }
-    pub fn launch_executable(&self) -> Option<String> {
-        match self {
-            LaunchCompositors::River =>     Some("river".to_string()),
-            LaunchCompositors::Kwin =>      Some("kwin_wayland".to_string()),
-            LaunchCompositors::Native =>    None,
-        }
-    }
-}
+use crate::layout_manager::{LayoutWindows, PartyDeckCompositorSession};
 
 pub struct LaunchDisplay {
     pub layout: Box<dyn LayoutWindows+Send>,
     pub instances: Vec<Instance>,
-    pub nested_compositor: LaunchCompositors,
     pub display_index: usize,
     pub move_handle_sel_idx: Option<usize>,
 }
@@ -40,7 +15,6 @@ pub struct LaunchDisplay {
 pub struct RunningLaunchDisplay {
     pub layout: Box<dyn LayoutWindows+Send>,
     pub instances: Vec<RunningInstance>,
-    pub nested_compositor: LaunchCompositors,
     pub display_index: usize,
 
     // None until starting the compositor durring launch.
@@ -53,7 +27,6 @@ impl RunningLaunchDisplay {
             instances:              input.instances.iter().map(|value| {
                                         RunningInstance::new(value)
                                     }).collect(),
-            nested_compositor:      input.nested_compositor.clone(),
             display_index:          input.display_index,
             compositor_proc: None,
         }

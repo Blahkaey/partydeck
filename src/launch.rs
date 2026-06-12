@@ -15,7 +15,7 @@ use nix::sys::wait::{WaitStatus, waitpid};
 use nix::unistd::Pid;
 use std::collections::HashSet;
 
-use crate::layout_manager::{WindowPostion, kwin_dbus_start_script, spawn_comp_and_get_display};
+use crate::layout_manager::{WindowPosition};
 
 pub fn setup_profiles(
     h: &Handler,
@@ -45,80 +45,6 @@ pub fn launch_game(
     cfg: &PartyConfig,
     real_monitors: &Vec<Monitor>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    
-
-/* 
-    let mut wait_processes: HashSet<Pid> = HashSet::new();
-
-    let new_cmds = launch_cmds(h, input_devices, instances, cfg)?;
-    print_launch_cmds(&new_cmds);
-
-    if cfg.enable_kwin_script {
-        let script = match cfg.vertical_two_player {
-            true => "splitscreen_kwin_vertical.js",
-            false => "splitscreen_kwin.js",
-        };
-
-        kwin_dbus_start_script(PATH_RES.join(script))
-            .map_err(|e| format!("Failed to start KWin script: {}", e))?;
-    }
-
-    let sleep_time = match h.pause_between_starts {
-        Some(f) => f,
-        None => 0.5,
-    };
-
-    let mut handles = Vec::new();
-
-    let mut i = 0;
-    for mut cmd in new_cmds {
-        if let Some(disp) = &way_display_name {
-            cmd.env("WAYLAND_DISPLAY", disp);
-            // cmd.env("XDG_SESSION_TYPE","WAYLAND");
-            // cmd.env("SDL_VIDEODRIVER", "wayland");
-        }
-        if let Some(disp) = &x11_display_name {
-            cmd.env("DISPLAY", disp);
-        }
-        let handle = cmd
-            .spawn()
-            .map_err(|e| format!("Game argument error: {}", e))?;
-        wait_processes.insert(Pid::from_raw(handle.id() as i32));
-        
-        handles.push(handle);
-
-        if i < instances.len() - 1 {
-            std::thread::sleep(std::time::Duration::from_secs_f64(sleep_time));
-        }
-        i += 1;
-    }
-
-
-
-    loop {
-        match waitpid(None, None)? {
-            WaitStatus::Exited(pid, _) | WaitStatus::Signaled(pid, _, _) => {
-                println!("Child pid {} died!", pid);
-                wait_processes.remove(&pid);
-                println!("CHILD PROCESSES LEFT: {}", wait_processes.len());
-                if wait_processes.len() == 0 || Some(pid) == compositor_pid {
-                    break;
-                }
-            }
-            WaitStatus::StillAlive => continue,
-            _ => continue,
-        }
-    }
-
-    wait_processes
-        .iter()
-        .for_each(|&pid| _ = kill(pid, Signal::SIGTERM));
-
-    if let Some(comp_pid) = compositor_pid {
-        let _ = kill(comp_pid, Signal::SIGTERM);
-    }
-*/
-
     start_compositors_and_generate_commands(
         h,
         input_devices,
@@ -310,7 +236,7 @@ pub fn generate_launch_command(
         instance: &RunningInstance,
         current_display_idx: usize,
         full_count_idx: usize,
-        window_size: &WindowPostion,
+        window_size: &WindowPosition,
 ) -> Result<Command, Box<dyn std::error::Error>>  {
     let gamedir =
         if h.is_saved_handler() && !cfg.disable_mount_gamedirs && cfg.profile_unique_dirs {

@@ -1,7 +1,7 @@
 use super::app::{MenuPage, PartyApp, SettingsPage};
 use super::config::*;
-use crate::instance::{Instance, LaunchCompositors, LaunchDisplay};
-use crate::layout_manager::{LayoutType, LayoutWindows};
+use crate::instance::{Instance, LaunchDisplay};
+use crate::layout_manager::LayoutType;
 use crate::{handler::*, input, layout_manager};
 use crate::input::*;
 use crate::monitor::get_monitors_errorless;
@@ -12,7 +12,6 @@ use crate::util::*;
 use dialog::DialogBox;
 use eframe::egui::RichText;
 use eframe::egui::{self, Ui};
-use eframe::glow::MAX_HEIGHT;
 use rfd::FileDialog;
 use std::path::PathBuf;
 
@@ -424,9 +423,6 @@ impl PartyApp {
                         launch_enabled, egui::Button::new("Launch")
                     ).on_disabled_hover_text("Please add instances")
                 ).clicked() {
-                    println!("Launch not impl");
-
-                    // TODO finish
                     self.prepare_game_launch();
                 }
             });
@@ -489,19 +485,6 @@ impl PartyApp {
 
                         self.model_temp_modify_profile = Some((self.launch_display_idx, current_display.instances.len()-1));
                     }
-
-
-                    let current_compositor = &mut current_display.nested_compositor;
-                    ui.horizontal(|ui| {
-                        ui.label("Compositor");
-                        egui::containers::ComboBox::new("CompositorComboBox", "")
-                            .selected_text(current_compositor.display_name())
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(current_compositor, LaunchCompositors::Native,  LaunchCompositors::Native.display_name());
-                                ui.selectable_value(current_compositor, LaunchCompositors::Kwin,    LaunchCompositors::Kwin.display_name()  );
-                                ui.selectable_value(current_compositor, LaunchCompositors::River,   LaunchCompositors::River.display_name() );
-                            });
-                    });
 
 
                     let layout_name = current_display.layout.get_type();
@@ -580,7 +563,6 @@ impl PartyApp {
                                             ideal_game_height: 9.0,
                                         }),
                                         instances: vec![],
-                                        nested_compositor: LaunchCompositors::Kwin,
                                         display_index: 0,
                                         move_handle_sel_idx: None,
                                     }
@@ -943,70 +925,6 @@ impl PartyApp {
             self.infotext = "DEFAULT: Enabled\n\nWARNING: CONTACTS GITHUB's SERVERS ON EVERY LAUNCH\nMakes partydeck check online for updates durring each launch, and notfies user when avaliable.".to_string();
         }
 
-        let enable_kwin_script_check = ui.checkbox(
-            &mut self.options.enable_kwin_script,
-            "(KDE) Automatically resize/reposition instances using KWin script",
-        );
-        if enable_kwin_script_check.hovered() {
-            self.infotext = "DEFAULT: Enabled\n\n Resizes/repositions instances to fit the screen using a KWin script. If using a desktop environment or window manager other than KDE Plasma, uncheck this; note that you will need to manually resize and reposition the windows.".to_string();
-        }
-
-        ui.horizontal(|ui| {
-            let split_style_label = ui.label("Split style");
-            let r1 = ui.radio_value(
-                &mut self.options.vertical_two_player,
-                false,
-                "Horizontal",
-            );
-            let r2 = ui.radio_value(
-                &mut self.options.vertical_two_player,
-                true,
-                "Vertical",
-            );
-            if split_style_label.hovered() || r1.hovered() || r2.hovered() {
-                self.infotext =
-                    "DEFAULT: Horizontal\n\nChoose whether to split two-player games horizontally (above/below) instead of vertically (side by side).".to_string();
-            }
-        });
-
-        let mut comp_selected_text = "None".to_owned();
-        if let Some(comp_opt) = &self.options.nested_compositor {
-            comp_selected_text = match comp_opt.as_str() {
-                "river" => "River".to_owned(),
-                "kwin_wayland" => "Kwin".to_owned(),
-                _ => comp_selected_text,
-            }
-        }
-
-        egui::ComboBox::from_label("Used nested compositor")
-            .selected_text(comp_selected_text)
-            .show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(
-                        self.options.nested_compositor == Some("kwin_wayland".to_owned()),
-                        "Kwin",
-                    )
-                    .clicked()
-                {
-                    self.options.nested_compositor = Some("kwin_wayland".to_owned());
-                }
-                if ui
-                    .selectable_label(
-                        self.options.nested_compositor == Some("river".to_owned()),
-                        "River",
-                    )
-                    .clicked()
-                {
-                    self.options.nested_compositor = Some("river".to_owned());
-                }
-                if ui
-                    .selectable_label(self.options.nested_compositor == None, "None")
-                    .clicked()
-                {
-                    self.options.nested_compositor = None;
-                }
-            });
-
         ui.horizontal(|ui| {
             let filter_label = ui.label("Controller filter");
             let r1 = ui.radio_value(
@@ -1142,7 +1060,7 @@ impl PartyApp {
             self.infotext = "Runs gamescope sessions using the SDL backend. This is required for multi-monitor support. If unsure, leave this checked. If gamescope sessions only show a black screen or give an error (especially on Nvidia + Wayland), try disabling this.".to_string();
         }
         if resize_support.hovered() {
-            self.infotext = "Runs a custom Gamescope build with support for resizing dynamicly (use with river nested compositor).".to_string();
+            self.infotext = "Runs a custom Gamescope build with support for resizing dynamicly.".to_string();
         }
         if kbm_support_check.hovered() {
             self.infotext = "Runs a custom Gamescope build with support for holding keyboards and mice. If you want to use your own Gamescope installation, uncheck this.".to_string();

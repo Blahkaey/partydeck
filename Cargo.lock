@@ -2576,7 +2576,6 @@ dependencies = [
  "wayland-client",
  "wayland-scanner",
  "x11rb",
- "zbus",
  "zip",
 ]
 
