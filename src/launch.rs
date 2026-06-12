@@ -173,7 +173,7 @@ pub fn start_compositors_and_generate_commands(
 
     let mut full_count_idx = 0;
     for display in displays {
-        let (way_display_name, x11_display_name, compositor_proc, instances_res) =
+        let (way_display_name, x11_display_name, compositor_proc, instances_res, refresh_rate) =
             if let Some(compositor) = &display.nested_compositor.launch_executable() {
                 let (way_name, x11_name, monitor, compositor_proc) =
                     spawn_comp_and_get_display(compositor, &real_monitors[display.display_index])
@@ -181,13 +181,15 @@ pub fn start_compositors_and_generate_commands(
 
                 // compositor_proc.try_wait()
                 let display_layout = display.layout.layout(display.instances.len() as u32, monitor.width(), monitor.height());
+                let refresh_rate = monitor.refresh_rate();
 
-                (Some(way_name), Some(x11_name), Some(compositor_proc), display_layout)
+                (Some(way_name), Some(x11_name), Some(compositor_proc), display_layout, refresh_rate)
             } else {
                 let monitor = &real_monitors[display.display_index];
                 let display_layout = display.layout.layout(display.instances.len() as u32, monitor.width(), monitor.height());
+                let refresh_rate = monitor.refresh_rate();
 
-                (None, None, None, display_layout)
+                (None, None, None, display_layout, refresh_rate)
             };
 
         std::thread::sleep(std::time::Duration::from_secs_f64(1.0));
@@ -209,6 +211,7 @@ pub fn start_compositors_and_generate_commands(
                 i,
                 full_count_idx,
                 &instances_res[i],
+                refresh_rate,
             )?;
 
             if let Some(ref disp) = way_display_name {generated_launch_cmd.env("WAYLAND_DISPLAY",   disp);}
@@ -237,6 +240,7 @@ pub fn generate_launch_command(
         current_display_idx: usize,
         full_count_idx: usize,
         window_size: &WindowPosition,
+        refresh_rate: u32,
 ) -> Result<Command, Box<dyn std::error::Error>>  {
     let gamedir =
         if h.is_saved_handler() && !cfg.disable_mount_gamedirs && cfg.profile_unique_dirs {
@@ -325,6 +329,8 @@ pub fn generate_launch_command(
         &window_size.w.to_string(),
         "-H",
         &window_size.h.to_string(),
+        "-r",
+        &refresh_rate.to_string(),
     ]);
     if cfg.gamescope_force_grab_cursor {
         cmd.arg("--force-grab-cursor");

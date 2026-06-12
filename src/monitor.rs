@@ -1,11 +1,13 @@
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
+use x11rb::protocol::randr::ModeFlag;
 
 #[derive(Clone)]
 pub struct Monitor {
     name: String,
     width: u32,
     height: u32,
+    refresh_rate: u32,
 }
 
 impl Monitor {
@@ -21,12 +23,8 @@ impl Monitor {
         self.height
     }
 
-    pub fn new(name: String, width: u32, height: u32) -> Self {
-        Self {
-            name,
-            width,
-            height,
-        }
+    pub fn refresh_rate(&self) -> u32 {
+        self.refresh_rate
     }
 }
 
@@ -57,11 +55,29 @@ fn get_monitors_x11() -> Result<Vec<Monitor>, Box<dyn std::error::Error>> {
             .reply()?;
 
         let name = String::from_utf8_lossy(&info.name).to_string();
+        let mode_info = res.modes.iter().find(|mode| mode.id == crtc.mode);
+        let refresh_rate = match mode_info {
+            Some(mode) if mode.dot_clock > 0 && mode.htotal > 0 && mode.vtotal > 0 => {
+                let mut numerator = u64::from(mode.dot_clock);
+                let mut denominator = u64::from(mode.htotal) * u64::from(mode.vtotal);
+
+                if mode.mode_flags.contains(ModeFlag::INTERLACE) {
+                    numerator *= 2;
+                }
+                if mode.mode_flags.contains(ModeFlag::DOUBLE_SCAN) {
+                    denominator *= 2;
+                }
+
+                ((numerator + denominator / 2) / denominator) as u32
+            }
+            _ => 60,
+        };
 
         let monitor = Monitor {
             name: name.clone(),
             width: crtc.width.into(),
             height: crtc.height.into(),
+            refresh_rate,
         };
 
         if *output == primary {
@@ -116,6 +132,7 @@ pub fn get_monitors_errorless() -> Vec<Monitor> {
             name: "Partydeck Virtual Monitor".to_string(),
             width: 1920,
             height: 1080,
+            refresh_rate: 60,
         });
     }
 
