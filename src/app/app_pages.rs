@@ -1034,8 +1034,6 @@ impl PartyApp {
             &mut self.options.gamescope_fix_lowres,
             "Automatically fix low resolution instances",
         );
-        let gamescope_sdl_backend_check =
-            ui.checkbox(&mut self.options.gamescope_sdl_backend, "Use SDL backend");
         let kbm_support_check = ui.checkbox(
             &mut self.options.kbm_support,
             "Enable keyboard and mouse support through custom Gamescope",
@@ -1055,9 +1053,6 @@ impl PartyApp {
 
         if gamescope_lowres_fix_check.hovered() {
             self.infotext = "Many games have graphical problems or even crash when running at resolutions below 600p. If this is enabled, any instances below 600p will automatically be resized before launching.".to_string();
-        }
-        if gamescope_sdl_backend_check.hovered() {
-            self.infotext = "Runs gamescope sessions using the SDL backend. This is required for multi-monitor support. If unsure, leave this checked. If gamescope sessions only show a black screen or give an error (especially on Nvidia + Wayland), try disabling this.".to_string();
         }
         if resize_support.hovered() {
             self.infotext = "Runs a custom Gamescope build with support for resizing dynamicly.".to_string();

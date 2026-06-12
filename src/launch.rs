@@ -335,10 +335,6 @@ pub fn generate_launch_command(
     if cfg.gamescope_force_grab_cursor {
         cmd.arg("--force-grab-cursor");
     }
-    if cfg.gamescope_sdl_backend { //  && display.nested_compositor != ""
-        cmd.arg("--backend=sdl");
-        cmd.arg(format!("--display-index={}", display.display_index));
-    }
 
     let input_devices_enabled: Vec<&RunningInputDevice> = instance.devices.iter().filter_map(|dev_find_hash| {
         for dev in input_devices {
