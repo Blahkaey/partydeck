@@ -165,7 +165,7 @@ impl PartyApp {
                 {
                     let dest = h.path_handler.join("icon.png");
                     if let Err(e) = std::fs::copy(file, dest) {
-                        eprintln!("Failed to copy icon: {}", e);
+                        err!("Failed to copy icon: {}", e);
                         msg("Error copying icon", &format!("{}", e));
                     }
                 }

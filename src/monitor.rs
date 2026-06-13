@@ -127,7 +127,7 @@ pub fn get_monitors_errorless() -> Vec<Monitor> {
 
     if monitors.len() == 0 {
         // Quick patch for those who have no x11 visable monitors, so we dont just panic.
-        println!("[PARTYDECK] Failed to get monitors; using assumed 1920x1080");
+        log!("Failed to get monitors; using assumed 1920x1080");
         monitors.push(Monitor {
             name: "Partydeck Virtual Monitor".to_string(),
             width: 1920,

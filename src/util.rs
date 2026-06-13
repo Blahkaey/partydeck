@@ -51,11 +51,7 @@ pub fn file_dialog_relative(base_dir: &PathBuf) -> Result<PathBuf, Box<dyn Error
 }
 
 pub fn copy_dir_recursive(src: &PathBuf, dest: &PathBuf) -> Result<(), Box<dyn Error>> {
-    println!(
-        "[partydeck] util::copy_dir_recursive - src: {}, dest: {}",
-        src.display(),
-        dest.display()
-    );
+    log!("util::copy_dir_recursive - src: {}, dest: {}", src.display(), dest.display());
 
     let walk_path = walk_dir(src)?;
 

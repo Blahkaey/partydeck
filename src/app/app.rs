@@ -490,7 +490,7 @@ impl PartyApp {
                 ).collect();
 
                 if let Err(err) = setup_profiles(&handler, &flattened_instances) {
-                    println!("[partydeck] Error mounting game directories: {}", err);
+                    err!("Error mounting game directories: {}", err);
                     msg("Failed mounting game directories", &format!("{err}"));
                     return;
                 }
@@ -499,7 +499,7 @@ impl PartyApp {
                     && cfg.profile_unique_dirs
                     && let Err(err) = fuse_overlayfs_mount_gamedirs(&handler, &flattened_instances)
                 {
-                    println!("[partydeck] Error mounting game directories: {}", err);
+                    err!("Error mounting game directories: {}", err);
                     msg("Failed mounting game directories", &format!("{err}"));
                     return;
                 }
@@ -507,15 +507,15 @@ impl PartyApp {
                 if let Err(err) =
                     launch_game(&handler, &input_devices, &mut launch_displays, &cfg, &sys_monitors)
                 {
-                    println!("[partydeck] Error launching instances: {}", err);
+                    err!("Error launching instances: {}", err);
                     msg("Launch Error", &format!("{err}"));
                 }
                 if let Err(err) = remove_guest_profiles() {
-                    println!("[partydeck] Error removing guest profiles: {}", err);
+                    err!("Error removing guest profiles: {}", err);
                     msg("Failed removing guest profiles", &format!("{err}"));
                 }
                 if let Err(err) = clear_tmp() {
-                    println!("[partydeck] Error removing tmp directory: {}", err);
+                    err!("Error removing tmp directory: {}", err);
                     msg("Failed removing tmp directory", &format!("{err}"));
                 }
             },

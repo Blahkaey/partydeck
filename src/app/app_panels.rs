@@ -245,7 +245,7 @@ impl PartyApp {
                 ),
             ) {
                 if let Err(err) = self.handlers[i].remove_handler() {
-                    println!("[partydeck] Failed to remove handler: {}", err);
+                    err!("Failed to remove handler: {}", err);
                     msg("Error", &format!("Failed to remove handler: {}", err));
                 }
 
@@ -261,7 +261,7 @@ impl PartyApp {
 
         if ui.button("Export").clicked() {
             if let Err(err) = self.handlers[i].export_pd2() {
-                println!("[partydeck] Failed to export handler: {}", err);
+                err!("Failed to export handler: {}", err);
                 msg("Error", &format!("Failed to export handler: {}", err));
             }
         }

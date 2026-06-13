@@ -1,3 +1,6 @@
+#[macro_use]
+mod logging;
+
 mod app;
 mod handler;
 mod input;
@@ -17,25 +20,27 @@ use crate::profiles::remove_guest_profiles;
 use crate::util::*;
 
 fn main() -> eframe::Result {
-    if std::env::args().any(|arg| arg == "--help") {
+    let args: Vec<String> = std::env::args().collect();
+
+    if args.iter().any(|arg| arg == "--help") {
         println!("{}", USAGE_TEXT);
         std::process::exit(0);
     }
 
+    logging::init().expect("failed to initialize PartyDeck logging");
+
     let monitors = get_monitors_errorless();
 
-    println!("[partydeck] Monitors detected:");
+    log!("Monitors detected:");
     for monitor in &monitors {
-        println!(
-            "[partydeck] {} ({}x{} @ {}Hz)",
+        log!(
+            "{} ({}x{} @ {}Hz)",
             monitor.name(),
             monitor.width(),
             monitor.height(),
             monitor.refresh_rate()
         );
     }
-
-    let args: Vec<String> = std::env::args().collect();
 
     let mut exec = String::new();
     let mut execargs = String::new();
@@ -62,7 +67,7 @@ fn main() -> eframe::Result {
         None
     };
 
-    let fullscreen = std::env::args().any(|arg| arg == "--fullscreen");
+    let fullscreen = args.iter().any(|arg| arg == "--fullscreen");
 
     std::fs::create_dir_all(PATH_PARTY.join("handlers"))
         .expect("Failed to create handlers directory");
@@ -105,7 +110,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
 
-    println!("[partydeck] Starting eframe app...");
+    log!("Starting eframe app...");
 
     eframe::run_native(
         "PartyDeck",

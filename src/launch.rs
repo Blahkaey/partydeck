@@ -9,6 +9,7 @@ use crate::monitor::Monitor;
 use crate::paths::*;
 use crate::profiles::{create_profile, create_profile_gamesave};
 use crate::util::*;
+use crate::logging::spawn_logged;
 use eframe::epaint::tessellator::path;
 use nix::sys::signal::{Signal, kill};
 use nix::sys::wait::{WaitStatus, waitpid};
@@ -53,23 +54,33 @@ pub fn launch_game(
         real_monitors
     )?;
 
+    let mut instance_index = 0;
+
     // I dont know why &mut * works, but we just accept the rust magic
     for display in &mut *displays {
         if let Some(compositor) = &mut display.compositor_proc {
             if compositor.try_wait()? != None {
-                println!("[partydeck] Compositor ({}) died - Skipping instances!", display.nested_compositor.display_name());
+                log!(
+                    "Compositor ({}) died - Skipping instances!",
+                    display.nested_compositor.display_name()
+                );
+                instance_index += display.instances.len();
                 continue;
             }
         }
-        println!("[partydeck] Spawning instances for compositor: '{}'...", display.nested_compositor.display_name());
+        log!(
+            "Spawning instances for compositor: '{}'...",
+            display.nested_compositor.display_name()
+        );
 
         for instance in &mut display.instances {
             if let Some(command) = &mut instance.command {
-                instance.game_proc = Some(
-                    command.spawn().expect(
-                        &format!("Failed to launch game ({})", command_to_bash_script(command))
-                    )
-                );
+                let command_line = command_to_bash_script(command);
+                let child = spawn_logged(command, format!("[Instance {instance_index}]"))
+                    .map_err(|err| format!("failed to launch game ({command_line}): {err}"))?;
+
+                instance.game_proc = Some(child);
+                instance_index += 1;
             } else {
                 Err("Game missing command to start somehow?")?;
             }
@@ -217,7 +228,10 @@ pub fn start_compositors_and_generate_commands(
             if let Some(ref disp) = way_display_name {generated_launch_cmd.env("WAYLAND_DISPLAY",   disp);}
             if let Some(ref disp) = x11_display_name {generated_launch_cmd.env("DISPLAY",           disp);}
 
-            println!("[partydeck] Instance {}: {}", full_count_idx, command_to_bash_script(&generated_launch_cmd));
+            log!("[Instance {}] {}",
+                full_count_idx,
+                command_to_bash_script(&generated_launch_cmd)
+            );
 
             display.instances[i].command = Some(generated_launch_cmd);
             full_count_idx+=1
