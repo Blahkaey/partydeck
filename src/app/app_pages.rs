@@ -1045,10 +1045,6 @@ impl PartyApp {
             &mut self.options.gamescope_force_fullscreen,
             "Force gamescope to fullscreen games",
         );
-        let gamescope_force_grab_cursor_check = ui.checkbox(
-            &mut self.options.gamescope_force_grab_cursor,
-            "Force grab cursor for Gamescope",
-        );
 
         if gamescope_lowres_fix_check.hovered() {
             self.infotext = "Many games have graphical problems or even crash when running at resolutions below 600p. If this is enabled, any instances below 600p will automatically be resized before launching.".to_string();
@@ -1061,9 +1057,6 @@ impl PartyApp {
         }
         if gamescope_force_fullscreen.hovered() {
             self.infotext = "Sets --force-fullscreen-windows on gamescope in order to properly have games size.".to_string();
-        }
-        if gamescope_force_grab_cursor_check.hovered() {
-            self.infotext = "Sets the \"--force-grab-cursor\" flag in Gamescope. This keeps the cursor within the Gamescope window. If unsure, leave this unchecked.".to_string();
         }
     }
 }

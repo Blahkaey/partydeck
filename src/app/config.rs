@@ -22,8 +22,6 @@ fn default_true() -> bool {
 pub struct PartyConfig {
     #[serde(default = "default_true")]
     pub gamescope_fix_lowres: bool,
-    #[serde(default)]
-    pub gamescope_force_grab_cursor: bool,
     #[serde(default = "default_true")]
     pub kbm_support: bool,
     #[serde(default = "default_true")]
@@ -52,7 +50,6 @@ impl Default for PartyConfig {
     fn default() -> Self {
         PartyConfig {
             gamescope_fix_lowres: true,
-            gamescope_force_grab_cursor: false,
             kbm_support: true,
             gamescope_resize_support: true,
             gamescope_force_fullscreen: true,

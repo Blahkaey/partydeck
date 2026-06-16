@@ -213,6 +213,16 @@ fn start_compositors_and_generate_commands(
         return Err(format!("Steam Runtime {runtime} not found! Runtime must be installed on the same drive that the Steam client is installed on.").into());
     }
 
+    let interactive_pointer = !cfg.kbm_support
+        || input_devices.iter().any(|device| {
+            device.enabled
+                && device.device_type == DeviceType::Mouse
+                && !displays
+                    .iter()
+                    .flat_map(|display| display.instances.iter())
+                    .any(|instance| instance.devices.contains(&device.hash))
+        });
+
     let mut full_count_idx = 0;
     for (display_idx, display) in displays.iter_mut().enumerate() {
         if display.instances.is_empty() {
@@ -230,7 +240,7 @@ fn start_compositors_and_generate_commands(
             monitor.refresh_rate(),
             format!("partydeck-{}-{display_idx}", std::process::id()),
             &display_layout,
-            false,
+            interactive_pointer,
             cfg.gamescope_resize_support,
         )?;
 
@@ -376,10 +386,6 @@ fn generate_launch_command(
         "-r",
         &refresh_rate.to_string(),
     ]);
-    if cfg.gamescope_force_grab_cursor {
-        cmd.arg("--force-grab-cursor");
-    }
-
     let input_devices_enabled: Vec<&RunningInputDevice> = instance.devices.iter().filter_map(|dev_find_hash| {
         for dev in input_devices {
             if dev.hash == *dev_find_hash {return Some(dev)}
@@ -388,10 +394,10 @@ fn generate_launch_command(
         None
     }).collect();
 
+    let mut instance_has_mouse = false;
 
     if cfg.kbm_support {
         let mut instance_has_keyboard = false;
-        let mut instance_has_mouse = false;
         let mut kbms = String::new();
 
         for dev in &input_devices_enabled {
@@ -417,6 +423,11 @@ fn generate_launch_command(
             cmd.arg("--grab");
         }
     }
+
+    if !instance_has_mouse {
+        cmd.arg("--force-grab-cursor");
+    }
+
     cmd.arg("--");
 
     // Bwrap args
