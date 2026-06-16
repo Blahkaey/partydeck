@@ -115,7 +115,6 @@ impl PartyApp {
                         //     color: egui::Color32::BLUE
                         // }
                     ],
-                    display_index: 0,
                     move_handle_sel_idx: None
                 }
             ],

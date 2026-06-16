@@ -3,32 +3,27 @@ use std::process::{Child, Command};
 use eframe::egui;
 
 use crate::input::DeviceHash;
-use crate::layout_manager::{LayoutWindows, PartyDeckCompositorSession};
+use crate::layout_manager::{CompositorSession, LayoutWindows};
 
 pub struct LaunchDisplay {
     pub layout: Box<dyn LayoutWindows+Send>,
     pub instances: Vec<Instance>,
-    pub display_index: usize,
     pub move_handle_sel_idx: Option<usize>,
 }
 
 pub struct RunningLaunchDisplay {
     pub layout: Box<dyn LayoutWindows+Send>,
     pub instances: Vec<RunningInstance>,
-    pub display_index: usize,
-
-    // None until starting the compositor durring launch.
-    pub compositor_proc: Option<Child>,
+    pub compositor_session: Option<CompositorSession>,
 }
 impl RunningLaunchDisplay {
     pub fn new(input: &LaunchDisplay) -> Self {
         Self {
-            layout:                 input.layout.clone_box(),
-            instances:              input.instances.iter().map(|value| {
-                                        RunningInstance::new(value)
-                                    }).collect(),
-            display_index:          input.display_index,
-            compositor_proc: None,
+            layout: input.layout.clone_box(),
+            instances: input.instances.iter().map(|value| {
+                RunningInstance::new(value)
+            }).collect(),
+            compositor_session: None,
         }
     }
 }

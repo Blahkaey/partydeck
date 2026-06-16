@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use crate::app::{AppTaskEvent, PadFilterType, PartyConfig};
-use crate::{handler::*, input};
+use crate::handler::*;
 use crate::input::*;
 use crate::instance::*;
 use crate::monitor::Monitor;
@@ -11,13 +12,8 @@ use crate::paths::*;
 use crate::profiles::{create_profile, create_profile_gamesave};
 use crate::util::*;
 use crate::logging::spawn_logged;
-use eframe::epaint::tessellator::path;
-use nix::sys::signal::{Signal, kill};
-use nix::sys::wait::{WaitStatus, waitpid};
-use nix::unistd::Pid;
-use std::collections::HashSet;
 
-use crate::layout_manager::{WindowPosition};
+use crate::layout_manager::{CompositorSession, WindowPosition};
 
 pub fn setup_profiles(
     h: &Handler,
@@ -48,101 +44,113 @@ pub fn launch_game(
     real_monitors: &Vec<Monitor>,
     events: &Sender<AppTaskEvent>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    start_compositors_and_generate_commands(
+    let result = start_compositors_and_generate_commands(
         h,
         input_devices,
         displays,
         cfg,
-        real_monitors
-    )?;
+        real_monitors,
+    )
+    .and_then(|()| {
+        let _ = events.send(AppTaskEvent::CompositorReady);
+        spawn_games(displays).and_then(|()| wait_for_games(displays))
+    });
 
-    let _ = events.send(AppTaskEvent::CompositorReady);
-
-    let mut instance_index = 0;
-
-    // I dont know why &mut * works, but we just accept the rust magic
     for display in &mut *displays {
-        if let Some(compositor) = &mut display.compositor_proc {
-            if compositor.try_wait()? != None {
-                log!(
-                    "Compositor ({}) died - Skipping instances!",
-                    display.nested_compositor.display_name()
-                );
-                instance_index += display.instances.len();
-                continue;
-            }
-        }
-        log!(
-            "Spawning instances for compositor: '{}'...",
-            display.nested_compositor.display_name()
-        );
-
         for instance in &mut display.instances {
-            if let Some(command) = &mut instance.command {
-                let command_line = command_to_bash_script(command);
-                let child = spawn_logged(command, format!("[Instance {instance_index}]"))
-                    .map_err(|err| format!("failed to launch game ({command_line}): {err}"))?;
+            let Some(mut game_proc) = instance.game_proc.take() else {
+                continue;
+            };
 
-                instance.game_proc = Some(child);
-                instance_index += 1;
-            } else {
-                Err("Game missing command to start somehow?")?;
-            }
+            let _ = game_proc.kill();
+            let _ = game_proc.wait();
         }
+
+        display.compositor_session = None;
     }
 
-    loop {
-        match waitpid(None, None)? {
-            WaitStatus::Exited(_pid, _) | WaitStatus::Signaled(_pid, _, _) => {
-                if !check_for_and_kill_games(displays)? {
-                    break;
-                }
-            }
-            WaitStatus::StillAlive => continue,
-            _ => continue,
+    result
+}
+
+fn spawn_games(
+    displays: &mut Vec<RunningLaunchDisplay>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut instance_index = 0;
+    for (display_idx, display) in displays.iter_mut().enumerate() {
+        if display.instances.is_empty() {
+            continue;
+        }
+
+        log!("Spawning instances for display {display_idx}...");
+        for instance in &mut display.instances {
+            let command = instance
+                .command
+                .as_mut()
+                .expect("launch command generated before spawn");
+            instance.game_proc = Some(
+                spawn_logged(command, format!("[Instance {instance_index}]")).map_err(|err| {
+                    format!("failed to launch game ({}): {err}", command_to_bash_script(command))
+                })?,
+            );
+            instance_index += 1;
         }
     }
-
-    // Todo kill all the games and compositors. Should already be done above, but might as well do it again, and force it.
-
 
     Ok(())
 }
 
-pub fn check_for_and_kill_games(
-    displays: &mut Vec<RunningLaunchDisplay>
-) -> Result<bool, Box<dyn std::error::Error>> {
-    let mut has_alive_games = false;
-    for display in displays {
-        let mut display_has_alive_games = false;
+fn wait_for_games(
+    displays: &mut Vec<RunningLaunchDisplay>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    loop {
+        let mut has_alive_games = false;
 
-        let comp_alive = if let Some(compositor) = &mut display.compositor_proc {
-            compositor.try_wait()? == None
-        } else {
-            true
-        };
+        for (display_idx, display) in displays.iter_mut().enumerate() {
+            let Some(session) = display.compositor_session.as_mut() else {
+                continue;
+            };
 
-        for instance in &mut display.instances {
-            if let Some(game_proc) = &mut instance.game_proc {
-                if game_proc.try_wait()? != None {continue;}
-                if !comp_alive {
-                    game_proc.kill()?;
+            let mut display_has_alive_games = false;
+            for (slot, instance) in display.instances.iter_mut().enumerate() {
+                let Some(game_proc) = instance.game_proc.as_mut() else {
+                    continue;
+                };
+
+                if game_proc.try_wait()?.is_some() {
+                    instance.game_proc = None;
+                    session.close_slot_socket(slot);
                 } else {
-                    has_alive_games = true;
                     display_has_alive_games = true;
+                    has_alive_games = true;
                 }
+            }
+
+            if !display_has_alive_games {
+                display.compositor_session = None;
+                continue;
+            }
+
+            if !session
+                .is_running()
+                .map_err(|err| format!("failed to poll cosmic-comp for display {display_idx}: {err}"))?
+            {
+                return Err(format!(
+                    "cosmic-comp for display {} exited while games were still running",
+                    display_idx
+                )
+                .into());
             }
         }
 
-        if !display_has_alive_games && comp_alive && let Some(compositor) = &mut display.compositor_proc {
-            compositor.kill();
+        if !has_alive_games {
+            return Ok(());
         }
-    }
 
-    Ok(has_alive_games)
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
-pub fn start_compositors_and_generate_commands(
+fn start_compositors_and_generate_commands(
     h: &Handler,
     input_devices: &Vec<RunningInputDevice>,
     displays: &mut Vec<RunningLaunchDisplay>,
@@ -185,35 +193,29 @@ pub fn start_compositors_and_generate_commands(
         return Err(format!("Steam Runtime {runtime} not found! Runtime must be installed on the same drive that the Steam client is installed on.").into());
     }
 
-
     let mut full_count_idx = 0;
-    for display in displays {
-        let (way_display_name, x11_display_name, compositor_proc, instances_res, refresh_rate) =
-            if let Some(compositor) = &display.nested_compositor.launch_executable() {
-                let (way_name, x11_name, monitor, compositor_proc) =
-                    spawn_comp_and_get_display(compositor, &real_monitors[display.display_index])
-                        .ok_or("Failed to spawn nested compositor and get display names")?;
+    for (display_idx, display) in displays.iter_mut().enumerate() {
+        if display.instances.is_empty() {
+            continue;
+        }
 
-                // compositor_proc.try_wait()
-                let display_layout = display.layout.layout(display.instances.len() as u32, monitor.width(), monitor.height());
-                let refresh_rate = monitor.refresh_rate();
+        let monitor = &real_monitors[display_idx];
+        let display_layout = display.layout.layout(
+            display.instances.len() as u32,
+            monitor.width(),
+            monitor.height(),
+        );
+        let session = CompositorSession::start(
+            monitor,
+            monitor.refresh_rate(),
+            format!("partydeck-{}-{display_idx}", std::process::id()),
+            &display_layout,
+            false,
+            cfg.gamescope_resize_support,
+        )?;
 
-                (Some(way_name), Some(x11_name), Some(compositor_proc), display_layout, refresh_rate)
-            } else {
-                let monitor = &real_monitors[display.display_index];
-                let display_layout = display.layout.layout(display.instances.len() as u32, monitor.width(), monitor.height());
-                let refresh_rate = monitor.refresh_rate();
-
-                (None, None, None, display_layout, refresh_rate)
-            };
-
-        std::thread::sleep(std::time::Duration::from_secs_f64(1.0));
-
-        display.compositor_proc = compositor_proc;
-
-        for i in 0..display.instances.len() {
-
-            let mut generated_launch_cmd = generate_launch_command(
+        for (slot, instance) in display.instances.iter_mut().enumerate() {
+            let mut command = generate_launch_command(
                 win,
                 exec,
                 runtime,
@@ -221,31 +223,32 @@ pub fn start_compositors_and_generate_commands(
                 h,
                 input_devices,
                 cfg,
-                display,
-                &display.instances[i],
-                i,
+                display_layout.len(),
+                instance,
+                slot,
                 full_count_idx,
-                &instances_res[i],
-                refresh_rate,
+                &display_layout[slot],
+                monitor.refresh_rate(),
             )?;
 
-            if let Some(ref disp) = way_display_name {generated_launch_cmd.env("WAYLAND_DISPLAY",   disp);}
-            if let Some(ref disp) = x11_display_name {generated_launch_cmd.env("DISPLAY",           disp);}
+            command.env("WAYLAND_DISPLAY", session.slot_display_name(slot));
 
             log!("[Instance {}] {}",
                 full_count_idx,
-                command_to_bash_script(&generated_launch_cmd)
+                command_to_bash_script(&command)
             );
 
-            display.instances[i].command = Some(generated_launch_cmd);
-            full_count_idx+=1
+            instance.command = Some(command);
+            full_count_idx += 1;
         }
+
+        display.compositor_session = Some(session);
     }
 
     Ok(())
 }
 
-pub fn generate_launch_command(
+fn generate_launch_command(
         win: bool,
         exec: &Path,
         runtime: &str,
@@ -253,9 +256,9 @@ pub fn generate_launch_command(
         h: &Handler,
         input_devices: &Vec<RunningInputDevice>,
         cfg: &PartyConfig,
-        display: &RunningLaunchDisplay,
+        instance_count: usize,
         instance: &RunningInstance,
-        current_display_idx: usize,
+        slot: usize,
         full_count_idx: usize,
         window_size: &WindowPosition,
         refresh_rate: u32,
@@ -341,6 +344,9 @@ pub fn generate_launch_command(
     if h.use_mangohud {
         cmd.arg("--mangoapp");
     }
+
+    cmd.arg("--borderless");
+    cmd.arg("--backend=wayland");
 
     cmd.args([
         "-W",
@@ -522,8 +528,8 @@ pub fn generate_launch_command(
             "$WIDTH" => &window_size.w.to_string(),
             "$HEIGHT" => &window_size.h.to_string(),
             "$RESOLUTION" => &format!("{}x{}", window_size.w.to_string(), window_size.h.to_string()),
-            "$INSTANCECOUNT" => &display.instances.len().to_string(),
-            "$INSTANCENUM" => &current_display_idx.to_string(),
+            "$INSTANCECOUNT" => &instance_count.to_string(),
+            "$INSTANCENUM" => &slot.to_string(),
             "$FULLCOUNTIDX" => &full_count_idx.to_string(),
             "$GAMEDIR" => &gamedir.os_fmt(win),
             "$HANDLERDIR" => &h.path_handler.os_fmt(win),

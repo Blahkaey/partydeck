@@ -563,7 +563,6 @@ impl PartyApp {
                                             ideal_game_height: 9.0,
                                         }),
                                         instances: vec![],
-                                        display_index: 0,
                                         move_handle_sel_idx: None,
                                     }
                                 );
