@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc::Sender;
 
-use crate::app::{PadFilterType, PartyConfig};
+use crate::app::{AppTaskEvent, PadFilterType, PartyConfig};
 use crate::{handler::*, input};
 use crate::input::*;
 use crate::instance::*;
@@ -45,6 +46,7 @@ pub fn launch_game(
     displays: &mut Vec<RunningLaunchDisplay>,
     cfg: &PartyConfig,
     real_monitors: &Vec<Monitor>,
+    events: &Sender<AppTaskEvent>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     start_compositors_and_generate_commands(
         h,
@@ -53,6 +55,8 @@ pub fn launch_game(
         cfg,
         real_monitors
     )?;
+
+    let _ = events.send(AppTaskEvent::CompositorReady);
 
     let mut instance_index = 0;
 

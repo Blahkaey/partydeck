@@ -126,7 +126,7 @@ impl PartyApp {
         egui::TopBottomPanel::bottom("info_panel")
             .exact_height(100.0)
             .show(ctx, |ui| {
-                if self.task.is_some() {
+                if self.task.is_running() {
                     ui.disable();
                 }
                 match self.cur_page {

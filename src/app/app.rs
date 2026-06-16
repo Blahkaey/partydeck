@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::sleep;
 
+use super::app_task::{AppTaskEvent, AppTaskState};
 use super::config::*;
 use crate::handler::*;
 use crate::input::*;
@@ -55,10 +56,8 @@ pub struct PartyApp {
     pub handler_edit: Option<Handler>,
     pub handler_lite: Option<Handler>,
 
-    pub loading_msg: Option<String>,
-    pub loading_since: Option<std::time::Instant>,
-    #[allow(dead_code)]
-    pub task: Option<std::thread::JoinHandle<()>>,
+    pub task: AppTaskState,
+    pub launcher_minimized: bool,
 
     // pub current_editing_instance: Option<(LaunchDisplay)>, // Not sure if this should be a LaunchDisplay or a index into existing or what...
 }
@@ -97,9 +96,8 @@ impl PartyApp {
             handler_edit: None,
             handler_lite,
             profiles: scan_profiles(false),
-            loading_msg: None,
-            loading_since: None,
-            task: None,
+            task: AppTaskState::default(),
+            launcher_minimized: false,
             launch_displays: vec![
                 LaunchDisplay{
                     layout: Box::new(layout_manager::FlatLayout{
@@ -127,7 +125,7 @@ impl PartyApp {
 
         if app.options.check_for_updates {
             let needs_update = app.needs_update.clone();
-            app.spawn_task("Checking for updates", move || {
+            app.task.spawn("Checking for updates", move |_tx| {
                 needs_update.store(check_for_partydeck_update(), Ordering::Relaxed);
             });
         }
@@ -138,7 +136,7 @@ impl PartyApp {
 
 impl eframe::App for PartyApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        if !raw_input.focused || self.task.is_some() {
+        if !raw_input.focused || self.task.is_running() {
             return;
         }
         match self.cur_page {
@@ -149,7 +147,7 @@ impl eframe::App for PartyApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::TopBottomPanel::top("menu_nav_panel").show(ctx, |ui| {
-            if self.task.is_some() {
+            if self.task.is_running() {
                 ui.disable();
             }
             self.display_panel_top(ui);
@@ -160,7 +158,7 @@ impl eframe::App for PartyApp {
                 .resizable(false)
                 .exact_width(200.0)
                 .show(ctx, |ui| {
-                    if self.task.is_some() {
+                    if self.task.is_running() {
                         ui.disable();
                     }
                     self.display_panel_left(ui);
@@ -172,7 +170,7 @@ impl eframe::App for PartyApp {
                 .resizable(false)
                 .exact_width(180.0)
                 .show(ctx, |ui| {
-                    if self.task.is_some() {
+                    if self.task.is_running() {
                         ui.disable();
                     }
                     self.display_panel_right(ui, ctx);
@@ -184,7 +182,7 @@ impl eframe::App for PartyApp {
         }
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            if self.task.is_some() {
+            if self.task.is_running() {
                 ui.disable();
             }
             match self.cur_page {
@@ -197,55 +195,34 @@ impl eframe::App for PartyApp {
             }
         });
 
-        if let Some(handle) = self.task.take() {
-            if handle.is_finished() {
-                let _ = handle.join();
-                self.loading_since = None;
-                self.loading_msg = None;
-            } else {
-                self.task = Some(handle);
+
+        if self.task.is_running() && self.task.compositor_ready() && !self.launcher_minimized {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            self.launcher_minimized = true;
+        }
+
+        if let Some(result) = self.task.poll() {
+            if self.launcher_minimized {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                self.launcher_minimized = false;
+            }
+            if let Err(err) = result {
+                msg("Launch Error", &err);
             }
         }
-        if let Some(start) = self.loading_since {
-            if start.elapsed() > std::time::Duration::from_secs(60) {
-                // Give up waiting after one minute
-                self.loading_msg = Some("Operation timed out".to_string());
-            }
-        }
-        if let Some(msg) = &self.loading_msg {
-            egui::Area::new("loading".into())
-                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-                .interactable(false)
-                .show(ctx, |ui| {
-                    egui::Frame::NONE
-                        .fill(egui::Color32::from_rgba_premultiplied(0, 0, 0, 192))
-                        .corner_radius(6.0)
-                        .inner_margin(egui::Margin::symmetric(16, 12))
-                        .show(ui, |ui| {
-                            ui.vertical_centered(|ui| {
-                                ui.add(egui::widgets::Spinner::new().size(40.0));
-                                ui.add_space(8.0);
-                                ui.label(msg);
-                            });
-                        });
-                });
-        }
-        if ctx.input(|input| input.focused) {
+
+        self.task.display_overlay(ctx);
+
+        if self.task.is_running() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        } else if ctx.input(|input| input.focused) {
             ctx.request_repaint_after(std::time::Duration::from_millis(33)); // 30 fps
         }
     }
 }
 
 impl PartyApp {
-    pub fn spawn_task<F>(&mut self, msg: &str, f: F)
-    where
-        F: FnOnce() + Send + 'static,
-    {
-        self.loading_msg = Some(msg.to_string());
-        self.loading_since = Some(std::time::Instant::now());
-        self.task = Some(std::thread::spawn(f));
-    }
-
     pub fn is_lite(&self) -> bool {
         self.handler_lite.is_some()
     }
@@ -477,21 +454,22 @@ impl PartyApp {
                 RunningLaunchDisplay::new(value)
             }).collect();
 
-        self.spawn_task(
+        self.launcher_minimized = false;
+
+        self.task.spawn(
             "Launching...\n\nDon't press any buttons or move any analog sticks or mice.",
-            move || {
+            move |tx| {
                 sleep(std::time::Duration::from_secs_f32(1.5));
 
-
-                
+                let _ = tx.send(AppTaskEvent::Message("Setting up profiles...".to_string()));
 
                 let flattened_instances = &launch_displays.iter().flat_map(
                     |display| &display.instances
                 ).collect();
 
                 if let Err(err) = setup_profiles(&handler, &flattened_instances) {
-                    err!("Error mounting game directories: {}", err);
-                    msg("Failed mounting game directories", &format!("{err}"));
+                    err!("Error setting up profiles: {}", err);
+                    let _ = tx.send(AppTaskEvent::Error(format!("Failed setting up profiles: {err}")));
                     return;
                 }
                 if handler.is_saved_handler()
@@ -500,23 +478,25 @@ impl PartyApp {
                     && let Err(err) = fuse_overlayfs_mount_gamedirs(&handler, &flattened_instances)
                 {
                     err!("Error mounting game directories: {}", err);
-                    msg("Failed mounting game directories", &format!("{err}"));
+                    let _ = tx.send(AppTaskEvent::Error(format!("Failed mounting game directories: {err}")));
                     return;
                 }
 
+                let _ = tx.send(AppTaskEvent::Message("Starting game instances...".to_string()));
+
                 if let Err(err) =
-                    launch_game(&handler, &input_devices, &mut launch_displays, &cfg, &sys_monitors)
+                    launch_game(&handler, &input_devices, &mut launch_displays, &cfg, &sys_monitors, &tx)
                 {
                     err!("Error launching instances: {}", err);
-                    msg("Launch Error", &format!("{err}"));
+                    let _ = tx.send(AppTaskEvent::Error(format!("{err}")));
                 }
                 if let Err(err) = remove_guest_profiles() {
                     err!("Error removing guest profiles: {}", err);
-                    msg("Failed removing guest profiles", &format!("{err}"));
+                    let _ = tx.send(AppTaskEvent::Error(format!("Failed removing guest profiles: {err}")));
                 }
                 if let Err(err) = clear_tmp() {
                     err!("Error removing tmp directory: {}", err);
-                    msg("Failed removing tmp directory", &format!("{err}"));
+                    let _ = tx.send(AppTaskEvent::Error(format!("Failed removing tmp directory: {err}")));
                 }
             },
         );
