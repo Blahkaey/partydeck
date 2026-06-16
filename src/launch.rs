@@ -110,7 +110,7 @@ fn wait_for_games(
                 continue;
             };
 
-            let mut display_has_alive_games = false;
+            let mut instance_exited = false;
             for (slot, instance) in display.instances.iter_mut().enumerate() {
                 let Some(game_proc) = instance.game_proc.as_mut() else {
                     continue;
@@ -119,15 +119,35 @@ fn wait_for_games(
                 if game_proc.try_wait()?.is_some() {
                     instance.game_proc = None;
                     session.close_slot_socket(slot);
-                } else {
-                    display_has_alive_games = true;
-                    has_alive_games = true;
+                    instance_exited = true;
                 }
             }
 
-            if !display_has_alive_games {
+            if display.instances.iter().all(|instance| instance.game_proc.is_none()) {
                 display.compositor_session = None;
                 continue;
+            }
+            has_alive_games = true;
+
+            if instance_exited && session.resize_support() {
+                let (w, h) = session.output_size();
+                let surviving = display
+                    .instances
+                    .iter()
+                    .filter(|instance| instance.game_proc.is_some())
+                    .count();
+                let rects = display.layout.layout(surviving as u32, w, h);
+                let pairs: Vec<_> = display
+                    .instances
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, instance)| instance.game_proc.is_some())
+                    .map(|(slot, _)| slot as u32)
+                    .zip(rects)
+                    .collect();
+                session.apply_layout(&pairs).map_err(|err| {
+                    format!("apply_layout for display {display_idx} failed: {err}")
+                })?;
             }
 
             if !session
