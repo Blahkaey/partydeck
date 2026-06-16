@@ -29,6 +29,7 @@ pathsearch = "0.2.0"
 nix = { version = "0.30.1", default-features = false, features = ["poll", "fs", "signal"] }
 
 wayland-client = "0.31.11"
+wayland-protocols = { version = "0.32.9", features = ["client", "staging"] }
 wayland-scanner = "0.31.7"
 wayland-backend = "0.3.11"
 

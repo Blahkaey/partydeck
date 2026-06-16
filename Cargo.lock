@@ -2574,6 +2574,7 @@ dependencies = [
  "tar",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
  "wayland-scanner",
  "x11rb",
  "zip",

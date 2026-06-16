@@ -1,6 +1,6 @@
 use eframe::egui;
 
-#[derive(Ord, PartialEq, Eq)]
+#[derive(Clone, Copy, Ord, PartialEq, Eq)]
 pub struct WindowPosition {
     pub x: u32,
     pub y: u32,
