@@ -1,6 +1,7 @@
 [submodule "deps/gamescope"]
   path = deps/gamescope
-  url = https://github.com/partydeck/gamescope
+  url = https://github.com/Blahkaey/gamescope
+  branch = rebase-upstream
 [submodule "deps/cosmic-comp"]
 	path = deps/cosmic-comp
 	url = https://github.com/Blahkaey/cosmic-comp.git
