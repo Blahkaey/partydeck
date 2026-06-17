@@ -237,6 +237,11 @@ fn start_compositors_and_generate_commands(
         }
 
         let monitor = &real_monitors[display_idx];
+        let auto_refresh_rate = monitor.refresh_rate().max(1);
+        let refresh_rate = display
+            .refresh_rate
+            .map(|refresh_rate| refresh_rate.clamp(1, auto_refresh_rate))
+            .unwrap_or(auto_refresh_rate);
         let display_layout = display.layout.layout(
             display.instances.len() as u32,
             monitor.width(),
@@ -244,7 +249,7 @@ fn start_compositors_and_generate_commands(
         );
         let session = CompositorSession::start(
             monitor,
-            monitor.refresh_rate(),
+            refresh_rate,
             format!("partydeck-{}-{display_idx}", std::process::id()),
             &display_layout,
             interactive_pointer,
@@ -265,7 +270,7 @@ fn start_compositors_and_generate_commands(
                 slot,
                 full_count_idx,
                 &display_layout[slot],
-                monitor.refresh_rate(),
+                refresh_rate,
             )?;
 
             command.env("WAYLAND_DISPLAY", session.slot_display_name(slot));

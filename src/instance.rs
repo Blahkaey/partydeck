@@ -8,12 +8,14 @@ use crate::layout_manager::{CompositorSession, LayoutWindows};
 pub struct LaunchDisplay {
     pub layout: Box<dyn LayoutWindows+Send>,
     pub instances: Vec<Instance>,
+    pub refresh_rate: Option<u32>,
     pub move_handle_sel_idx: Option<usize>,
 }
 
 pub struct RunningLaunchDisplay {
     pub layout: Box<dyn LayoutWindows+Send>,
     pub instances: Vec<RunningInstance>,
+    pub refresh_rate: Option<u32>,
     pub compositor_session: Option<CompositorSession>,
 }
 impl RunningLaunchDisplay {
@@ -23,6 +25,8 @@ impl RunningLaunchDisplay {
             instances: input.instances.iter().map(|value| {
                 RunningInstance::new(value)
             }).collect(),
+
+            refresh_rate: input.refresh_rate,
             compositor_session: None,
         }
     }

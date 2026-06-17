@@ -447,7 +447,16 @@ impl PartyApp {
                 .auto_shrink(false)
                 .show(ui, |ui| {
 
-                    ui.label(format!("Display {}/{}", self.launch_display_idx+1, self.launch_displays.len()));
+                    let display_monitor = &self.sys_monitors[self.launch_display_idx];
+                    let display_name = display_monitor.name().to_owned();
+                    let max_refresh_rate = display_monitor.refresh_rate().max(1);
+
+                    ui.horizontal(|ui| {
+                        ui.label(format!("Display {}/{}", self.launch_display_idx+1, self.launch_displays.len()));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(display_name);
+                        });
+                    });
 
 
                     ui.separator();
@@ -461,6 +470,13 @@ impl PartyApp {
                     current_used_profiles_for_others.sort();
 
                     let current_display = &mut self.launch_displays[self.launch_display_idx];
+                    if let Some(refresh_rate) = current_display.refresh_rate {
+                        if refresh_rate == 0 {
+                            current_display.refresh_rate = None;
+                        } else if refresh_rate > max_refresh_rate {
+                            current_display.refresh_rate = Some(max_refresh_rate);
+                        }
+                    }
 
                     if ui.button("New instance").clicked() {
 
@@ -500,6 +516,28 @@ impl PartyApp {
                             });
                     });
 
+                    ui.horizontal(|ui| {
+                        ui.label("Refresh:");
+                        let mut refresh_auto = current_display.refresh_rate.is_none();
+                        if ui.checkbox(&mut refresh_auto, "Auto").changed() {
+                            current_display.refresh_rate = match refresh_auto {
+                                true => None,
+                                false => Some(max_refresh_rate),
+                            };
+                        }
+
+                        let mut refresh_rate = current_display.refresh_rate.unwrap_or(max_refresh_rate);
+                        ui.add_enabled_ui(!refresh_auto, |ui| {
+                            if ui.add(
+                                egui::widgets::DragValue::new(&mut refresh_rate)
+                                    .range(1..=max_refresh_rate)
+                                    .speed(1)
+                                    .suffix(" Hz")
+                            ).changed() {
+                                current_display.refresh_rate = Some(refresh_rate);
+                            }
+                        });
+                    });
 
                     if layout_new_name != layout_name  {
                         current_display.layout = match layout_new_name {
@@ -551,10 +589,11 @@ impl PartyApp {
                     ui.set_height(25.0);
                     ui.set_width(25.0);
                     let is_last_display = self.launch_display_idx+1 == self.launch_displays.len();
-                    let should_allow_create_new_instance = !self.launch_displays[self.launch_display_idx].instances.is_empty();
-                    if ui.button(if is_last_display { if should_allow_create_new_instance {"✚"} else {"\u{01F6AB}"}} else {"➡"}).clicked() {
+                    let should_allow_create_new_display = !self.launch_displays[self.launch_display_idx].instances.is_empty()
+                        && self.launch_displays.len() < self.sys_monitors.len();
+                    if ui.button(if is_last_display { if should_allow_create_new_display {"✚"} else {"\u{01F6AB}"}} else {"➡"}).clicked() {
                         if is_last_display {
-                            if should_allow_create_new_instance {
+                            if should_allow_create_new_display {
                                 self.launch_displays.push(
                                     LaunchDisplay {
                                         layout: Box::new(layout_manager::GameLayout {
@@ -563,6 +602,7 @@ impl PartyApp {
                                             ideal_game_height: 9.0,
                                         }),
                                         instances: vec![],
+                                        refresh_rate: None,
                                         move_handle_sel_idx: None,
                                     }
                                 );
@@ -582,9 +622,10 @@ impl PartyApp {
         .corner_radius(2)
         .show(ui, |ui| {
 
-            // Todo not hardcode.
-            let target_res = (self.sys_monitors[0].width(), self.sys_monitors[0].height());
-            // let target_res = (1920, 1080);
+            let target_res = (
+                self.sys_monitors[self.launch_display_idx].width(),
+                self.sys_monitors[self.launch_display_idx].height(),
+            );
             
             let aspect_ratio = (target_res.0 as f32)/(target_res.1 as f32);
             let height = (ui.available_width()/aspect_ratio).min(ui.available_height() as f32);

@@ -100,8 +100,10 @@ impl PartyApp {
             launcher_minimized: false,
             launch_displays: vec![
                 LaunchDisplay{
-                    layout: Box::new(layout_manager::FlatLayout{
-                        split_dir_width: true,
+                    layout: Box::new(layout_manager::GameLayout{
+                        reverse_direction: false,
+                        ideal_game_width: 16.0,
+                        ideal_game_height: 9.0,
                     }),
                     instances: vec![
                         // Instance {
@@ -115,6 +117,8 @@ impl PartyApp {
                         //     color: egui::Color32::BLUE
                         // }
                     ],
+
+                    refresh_rate: None,
                     move_handle_sel_idx: None
                 }
             ],
