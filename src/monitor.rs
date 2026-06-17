@@ -1,3 +1,9 @@
+use std::collections::HashMap;
+
+use wayland_client::globals::{registry_queue_init, GlobalListContents};
+use wayland_client::protocol::wl_output::{self, WlOutput};
+use wayland_client::protocol::wl_registry::WlRegistry;
+use wayland_client::{Connection as WaylandConnection, Dispatch, Proxy, QueueHandle, WEnum};
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::randr::ModeFlag;
@@ -7,6 +13,8 @@ pub struct Monitor {
     name: String,
     width: u32,
     height: u32,
+    native_width: u32,
+    native_height: u32,
     refresh_rate: u32,
     x: i32,
     y: i32,
@@ -25,6 +33,14 @@ impl Monitor {
         self.height
     }
 
+    pub fn native_width(&self) -> u32 {
+        self.native_width
+    }
+
+    pub fn native_height(&self) -> u32 {
+        self.native_height
+    }
+
     pub fn refresh_rate(&self) -> u32 {
         self.refresh_rate
     }
@@ -36,6 +52,88 @@ impl Monitor {
     pub fn y(&self) -> i32 {
         self.y
     }
+}
+
+#[derive(Default)]
+struct HostOutputs {
+    by_id: HashMap<u32, (Option<String>, u32, u32)>,
+}
+
+impl Dispatch<WlRegistry, GlobalListContents> for HostOutputs {
+    fn event(
+        _: &mut Self,
+        _: &WlRegistry,
+        _: <WlRegistry as Proxy>::Event,
+        _: &GlobalListContents,
+        _: &WaylandConnection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<WlOutput, ()> for HostOutputs {
+    fn event(
+        state: &mut Self,
+        output: &WlOutput,
+        event: wl_output::Event,
+        _: &(),
+        _: &WaylandConnection,
+        _: &QueueHandle<Self>,
+    ) {
+        let entry = state
+            .by_id
+            .entry(output.id().protocol_id())
+            .or_insert((None, 0, 0));
+        match event {
+            wl_output::Event::Name { name } => entry.0 = Some(name),
+            wl_output::Event::Mode {
+                flags,
+                width,
+                height,
+                ..
+            } => {
+                if let WEnum::Value(flags) = flags
+                    && flags.contains(wl_output::Mode::Current)
+                {
+                    entry.1 = width as u32;
+                    entry.2 = height as u32;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn native_output_modes() -> HashMap<String, (u32, u32)> {
+    let mut modes = HashMap::new();
+
+    let Ok(conn) = WaylandConnection::connect_to_env() else {
+        return modes;
+    };
+    let Ok((globals, mut queue)) = registry_queue_init::<HostOutputs>(&conn) else {
+        return modes;
+    };
+    let qh = queue.handle();
+    let registry = globals.registry();
+    globals.contents().with_list(|list| {
+        for global in list {
+            if global.interface == "wl_output" {
+                let version = global.version.min(4);
+                let _ = registry.bind::<WlOutput, (), HostOutputs>(global.name, version, &qh, ());
+            }
+        }
+    });
+
+    let mut state = HostOutputs::default();
+    let _ = queue.roundtrip(&mut state);
+
+    for (name, width, height) in state.by_id.into_values() {
+        if let Some(name) = name {
+            modes.insert(name, (width, height));
+        }
+    }
+
+    modes
 }
 
 // This should mimic the SDL monitor retrival used by gamescope, while avoiding all of SDL. (IGNORES SDL_HINT_VIDEO_DISPLAY_PRIORITY, and if display dosnt have "visual info" because all modern one will)
@@ -87,6 +185,8 @@ fn get_monitors_x11() -> Result<Vec<Monitor>, Box<dyn std::error::Error>> {
             name: name.clone(),
             width: crtc.width.into(),
             height: crtc.height.into(),
+            native_width: crtc.width.into(),
+            native_height: crtc.height.into(),
             refresh_rate,
             x: crtc.x.into(),
             y: crtc.y.into(),
@@ -137,6 +237,14 @@ pub fn get_monitors_errorless() -> Vec<Monitor> {
         monitors = ret_monitors;
     }
 
+    let native_modes = native_output_modes();
+    for monitor in &mut monitors {
+        if let Some(&(width, height)) = native_modes.get(&monitor.name) {
+            monitor.native_width = width;
+            monitor.native_height = height;
+        }
+    }
+
     if monitors.len() == 0 {
         // Quick patch for those who have no x11 visable monitors, so we dont just panic.
         log!("Failed to get monitors; using assumed 1920x1080");
@@ -144,17 +252,12 @@ pub fn get_monitors_errorless() -> Vec<Monitor> {
             name: "Partydeck Virtual Monitor".to_string(),
             width: 1920,
             height: 1080,
+            native_width: 1920,
+            native_height: 1080,
             refresh_rate: 60,
             x: 0,
             y: 0,
         });
-    }
-
-    if let (Ok(w), Ok(h)) = (std::env::var("PARTYDECK_SCREEN_WIDTH"), std::env::var("PARTYDECK_SCREEN_HEIGHT")) {
-        if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) {
-            monitors[0].width = w;
-            monitors[0].height = h;
-        }
     }
 
     monitors

@@ -257,6 +257,11 @@ fn start_compositors_and_generate_commands(
         )?;
 
         for (slot, instance) in display.instances.iter_mut().enumerate() {
+            let slot_rect = &display_layout[slot];
+            let nested_size = (
+                slot_rect.w * monitor.native_width() / monitor.width(),
+                slot_rect.h * monitor.native_height() / monitor.height(),
+            );
             let mut command = generate_launch_command(
                 win,
                 exec,
@@ -269,7 +274,8 @@ fn start_compositors_and_generate_commands(
                 instance,
                 slot,
                 full_count_idx,
-                &display_layout[slot],
+                slot_rect,
+                nested_size,
                 refresh_rate,
             )?;
 
@@ -303,6 +309,7 @@ fn generate_launch_command(
         slot: usize,
         full_count_idx: usize,
         window_size: &WindowPosition,
+        nested_size: (u32, u32),
         refresh_rate: u32,
 ) -> Result<Command, Box<dyn std::error::Error>>  {
     let gamedir =
@@ -395,6 +402,10 @@ fn generate_launch_command(
         &window_size.w.to_string(),
         "-H",
         &window_size.h.to_string(),
+        "-w",
+        &nested_size.0.to_string(),
+        "-h",
+        &nested_size.1.to_string(),
         "-r",
         &refresh_rate.to_string(),
     ]);

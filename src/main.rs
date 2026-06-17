@@ -36,8 +36,8 @@ fn main() -> eframe::Result {
         log!(
             "{} ({}x{} @ {}Hz)",
             monitor.name(),
-            monitor.width(),
-            monitor.height(),
+            monitor.native_width(),
+            monitor.native_height(),
             monitor.refresh_rate()
         );
     }
