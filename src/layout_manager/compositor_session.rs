@@ -210,6 +210,8 @@ fn spawn_cosmic_comp(monitor: &Monitor, refresh_rate: u32, control_display: &str
         monitor.height(),
         refresh_rate
     ));
+    cmd.arg("--output-position")
+        .arg(format!("{},{}", monitor.x(), monitor.y()));
     cmd.env("COSMIC_BACKEND", "x11");
 
     log!("Starting compositor: {}",

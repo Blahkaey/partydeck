@@ -8,6 +8,8 @@ pub struct Monitor {
     width: u32,
     height: u32,
     refresh_rate: u32,
+    x: i32,
+    y: i32,
 }
 
 impl Monitor {
@@ -25,6 +27,14 @@ impl Monitor {
 
     pub fn refresh_rate(&self) -> u32 {
         self.refresh_rate
+    }
+
+    pub fn x(&self) -> i32 {
+        self.x
+    }
+
+    pub fn y(&self) -> i32 {
+        self.y
     }
 }
 
@@ -78,6 +88,8 @@ fn get_monitors_x11() -> Result<Vec<Monitor>, Box<dyn std::error::Error>> {
             width: crtc.width.into(),
             height: crtc.height.into(),
             refresh_rate,
+            x: crtc.x.into(),
+            y: crtc.y.into(),
         };
 
         if *output == primary {
@@ -133,6 +145,8 @@ pub fn get_monitors_errorless() -> Vec<Monitor> {
             width: 1920,
             height: 1080,
             refresh_rate: 60,
+            x: 0,
+            y: 0,
         });
     }
 
