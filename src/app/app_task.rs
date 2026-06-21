@@ -1,3 +1,5 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 
@@ -18,6 +20,7 @@ pub struct AppTaskState {
     message: Option<String>,
     error: Option<String>,
     compositor_ready: bool,
+    stop_requested: Arc<AtomicBool>,
 }
 
 struct AppTask {
@@ -36,18 +39,20 @@ impl AppTaskState {
 
     pub fn spawn<F>(&mut self, message: &str, f: F)
     where
-        F: FnOnce(Sender<AppTaskEvent>) + Send + 'static,
+        F: FnOnce(Sender<AppTaskEvent>, Arc<AtomicBool>) + Send + 'static,
     {
         if self.active.is_some() {
             return;
         }
 
         let (sender, receiver) = mpsc::channel();
+        let stop_requested = Arc::clone(&self.stop_requested);
         self.message = Some(message.to_string());
         self.error = None;
         self.compositor_ready = false;
+        self.stop_requested.store(false, Ordering::Relaxed);
         self.active = Some(AppTask {
-            handle: std::thread::spawn(move || f(sender)),
+            handle: std::thread::spawn(move || f(sender, stop_requested)),
             receiver,
         });
     }
@@ -90,7 +95,6 @@ impl AppTaskState {
 
         egui::Area::new("loading".into())
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::NONE
                     .fill(egui::Color32::from_rgba_premultiplied(0, 0, 0, 192))
@@ -101,6 +105,15 @@ impl AppTaskState {
                             ui.add(egui::widgets::Spinner::new().size(40.0));
                             ui.add_space(8.0);
                             ui.label(message);
+
+                            if self.compositor_ready {
+                                ui.add_space(8.0);
+
+                                if ui.add(egui::Button::new("Stop").min_size(egui::vec2(120.0, 0.0))).clicked()
+                                {
+                                    self.stop_requested.store(true, Ordering::Relaxed);
+                                }
+                            }
                         });
                     });
             });

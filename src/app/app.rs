@@ -124,7 +124,7 @@ impl PartyApp {
 
         if app.options.check_for_updates {
             let needs_update = app.needs_update.clone();
-            app.task.spawn("Checking for updates", move |_tx| {
+            app.task.spawn("Checking for updates", move |_tx, _stop| {
                 needs_update.store(check_for_partydeck_update(), Ordering::Relaxed);
             });
         }
@@ -457,10 +457,8 @@ impl PartyApp {
 
         self.task.spawn(
             "Launching...\n\nDon't press any buttons or move any analog sticks or mice.",
-            move |tx| {
+            move |tx, stop| {
                 sleep(std::time::Duration::from_secs_f32(1.5));
-
-                let _ = tx.send(AppTaskEvent::Message("Setting up profiles...".to_string()));
 
                 let flattened_instances = &launch_displays.iter().flat_map(
                     |display| &display.instances
@@ -481,10 +479,10 @@ impl PartyApp {
                     return;
                 }
 
-                let _ = tx.send(AppTaskEvent::Message("Starting game instances...".to_string()));
+                let _ = tx.send(AppTaskEvent::Message("Running instances...".to_string()));
 
                 if let Err(err) =
-                    launch_game(&handler, &input_devices, &mut launch_displays, &cfg, &sys_monitors, &tx)
+                    launch_game(&handler, &input_devices, &mut launch_displays, &cfg, &sys_monitors, &tx, &stop)
                 {
                     err!("Error launching instances: {}", err);
                     let _ = tx.send(AppTaskEvent::Error(format!("{err}")));

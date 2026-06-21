@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -43,6 +44,7 @@ pub fn launch_game(
     cfg: &PartyConfig,
     real_monitors: &Vec<Monitor>,
     events: &Sender<AppTaskEvent>,
+    stop: &AtomicBool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let result = start_compositors_and_generate_commands(
         h,
@@ -53,7 +55,7 @@ pub fn launch_game(
     )
     .and_then(|()| {
         let _ = events.send(AppTaskEvent::CompositorReady);
-        spawn_games(displays).and_then(|()| wait_for_games(displays))
+        spawn_games(displays).and_then(|()| wait_for_games(displays, stop))
     });
 
     for display in &mut *displays {
@@ -101,8 +103,13 @@ fn spawn_games(
 
 fn wait_for_games(
     displays: &mut Vec<RunningLaunchDisplay>,
+    stop: &AtomicBool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     loop {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+
         let mut has_alive_games = false;
 
         for (display_idx, display) in displays.iter_mut().enumerate() {
